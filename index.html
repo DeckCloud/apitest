@@ -1,0 +1,603 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>API 并发压测平台 - 极致聚合版</title>
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; margin: 0; padding: 20px; color: #333; background-color: #f4f6f8; }
+        .container { max-width: 1000px; margin: 0 auto; }
+        .card { background: white; border-radius: 8px; padding: 25px; margin-bottom: 25px; box-shadow: 0 1px 4px rgba(0,0,0,0.08); }
+        h2, h3 { color: #2c3e50; margin-top: 0; }
+        textarea, input[type="text"], input[type="number"], select { width: 100%; padding: 10px; border: 1px solid #d1d5db; border-radius: 6px; font-family: monospace; box-sizing: border-box; }
+        
+        .btn { padding: 8px 16px; border: none; border-radius: 6px; cursor: pointer; font-size: 14px; font-weight: 500; transition: background 0.2s; }
+        .btn-primary { background: #0f172a; color: white; }
+        .btn-primary:hover { background: #334155; }
+        .btn-success { background: #16a34a; color: white; font-weight: bold; padding: 10px 20px;}
+        .btn-success:hover { background: #15803d; }
+        .btn-danger { background: #ef4444; color: white; padding: 6px 10px;}
+        .btn-danger:hover { background: #dc2626; }
+        .btn-outline { background: white; color: #475569; border: 1px solid #cbd5e1; }
+        .btn-outline:hover { background: #f1f5f9; }
+        .btn:disabled { opacity: 0.6; cursor: not-allowed; }
+        
+        #sysMonitor { display: flex; justify-content: space-around; background: #0f172a; color: #f8fafc; padding: 12px; border-radius: 8px; margin-bottom: 20px; font-size: 14px; font-weight: bold; box-shadow: 0 4px 6px rgba(0,0,0,0.1); }
+        .sys-item span { color: #38bdf8; font-family: monospace; font-size: 15px; margin-left: 5px; }
+        
+        .form-row { display: flex; gap: 15px; margin-bottom: 15px; }
+        .form-group { flex: 1; }
+        
+        .tabs { display: flex; border-bottom: 1px solid #e2e8f0; margin-bottom: 15px; }
+        .tab { padding: 8px 20px; cursor: pointer; color: #64748b; font-weight: 500; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+        .tab.active { color: #0f172a; border-bottom: 2px solid #0f172a; }
+        .tab-content { display: none; }
+        .tab-content.active { display: block; }
+
+        .kv-row { display: flex; gap: 10px; margin-bottom: 8px; align-items: center; }
+        .kv-row input[type="text"] { flex: 1; padding: 8px; font-size: 13px; margin-bottom: 0; }
+        .kv-row input[type="checkbox"] { width: auto; margin: 0 5px; transform: scale(1.2); cursor: pointer; }
+
+        .control-bar { background: #f8fafc; padding: 15px; border-radius: 8px; border: 1px solid #e2e8f0; display: flex; align-items: center; margin-top: 20px; gap: 15px; flex-wrap: wrap;}
+        
+        #resultStat { display: none; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 15px; margin-top: 20px; }
+        .stat-card { background: #fff; border-radius: 8px; padding: 15px; text-align: center; border: 1px solid #e2e8f0; }
+        .stat-val { font-size: 22px; font-weight: bold; color: #0f172a; }
+        
+        .response-box { background: #1e1e1e; color: #d4d4d4; padding: 15px; border-radius: 6px; font-family: 'Courier New', Courier, monospace; font-size: 13px; white-space: pre-wrap; word-wrap: break-word; max-height: 300px; overflow-y: auto; margin-top: 8px; }
+        #responseSection { display: none; margin-top: 20px; }
+        #editorPanel { display: none; margin-top: 25px; padding-top: 25px; border-top: 1px dashed #cbd5e1; }
+
+        table { width: 100%; border-collapse: collapse; font-size: 13px; }
+        th, td { border-bottom: 1px solid #e2e8f0; padding: 10px; text-align: left; vertical-align: middle; }
+        th { background-color: #f8fafc; color: #475569; position: sticky; top: 0; z-index: 1;}
+        .action-link { color: #0284c7; cursor: pointer; text-decoration: none; margin-right: 8px; font-weight: bold; }
+        .action-link.del { color: #ef4444; }
+        .action-link.detail { color: #16a34a; }
+        .action-link:hover { text-decoration: underline; }
+
+        #detailsModal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(15,23,42,0.6); z-index: 999; backdrop-filter: blur(2px); }
+        .modal-content { background: #fff; width: 95%; max-width: 1100px; margin: 5vh auto; border-radius: 12px; max-height: 90vh; display: flex; flex-direction: column; box-shadow: 0 20px 25px -5px rgba(0,0,0,0.1); }
+        .modal-header { display: flex; justify-content: space-between; align-items: center; padding: 20px 25px; border-bottom: 1px solid #e2e8f0; }
+        .modal-body { overflow-y: auto; padding: 0; flex: 1; }
+        
+        .resp-preview { font-family: monospace; font-size: 12px; color: #64748b; background: #f1f5f9; padding: 6px 10px; border-radius: 4px; max-width: 350px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: inline-block;}
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div style="text-align:center; margin-bottom: 25px;">
+            <h2>🚀 API 并发压测平台</h2>
+        </div>
+
+        <div id="sysMonitor">
+            <div class="sys-item">💻 CPU: <span id="sysCpu">0.0%</span></div>
+            <div class="sys-item">🧠 内存: <span id="sysRam" title="已用 / 总计">0.0% (0 / 0)</span></div>
+            <div class="sys-item">💽 I/O: <span id="sysDisk">R 0 B/s W 0 B/s</span></div>
+            <div class="sys-item">🌐 网络: <span id="sysNet">↓0 B/s  ↑0 B/s</span></div>
+        </div>
+
+        <div class="card">
+            <h3>1. 导入 Curl 或载入历史记录</h3>
+            <div style="display: flex; gap: 10px;">
+                <textarea id="rawCurl" style="height: 45px; flex: 1;" placeholder="粘贴浏览器或抓包工具中的 Curl 命令..."></textarea>
+                <button class="btn btn-primary" onclick="parseCurl()" style="white-space: nowrap;">🛠️ 解析</button>
+            </div>
+
+            <div id="editorPanel">
+                <div class="form-row">
+                    <div class="form-group" style="flex: 0.15;">
+                        <select id="editMethod" style="font-weight: bold;">
+                            <option value="GET">GET</option><option value="POST">POST</option>
+                            <option value="PUT">PUT</option><option value="DELETE">DELETE</option>
+                        </select>
+                    </div>
+                    <div class="form-group" style="flex: 0.85;">
+                        <input type="text" id="editUrl" placeholder="https://example.com/api (不含参数)">
+                    </div>
+                </div>
+                
+                <div class="tabs">
+                    <div class="tab active" onclick="switchTab('params', this)">Params (Query)</div>
+                    <div class="tab" onclick="switchTab('headers', this)">Headers</div>
+                    <div class="tab" onclick="switchTab('body', this)">Body</div>
+                </div>
+
+                <div id="tab-params" class="tab-content active">
+                    <div id="paramsContainer"></div>
+                    <button class="btn btn-outline" style="margin-top: 8px;" onclick="addKVRow('paramsContainer')">+ 增加参数</button>
+                </div>
+
+                <div id="tab-headers" class="tab-content">
+                    <div id="headersContainer"></div>
+                    <button class="btn btn-outline" style="margin-top: 8px;" onclick="addKVRow('headersContainer')">+ 增加 Header</button>
+                </div>
+
+                <div id="tab-body" class="tab-content">
+                    <textarea id="editBody" style="height: 150px;" placeholder="在此输入请求体 (JSON, 表单数据等)..."></textarea>
+                </div>
+
+                <div class="control-bar">
+                    <label style="font-size: 14px; font-weight: 500;">并发数:</label>
+                    <input type="number" id="concurrency" value="20" min="1" style="width: 80px; margin-bottom: 0;">
+                    
+                    <label style="font-size: 14px; font-weight: 500;">循环次数:</label>
+                    <input type="number" id="loopCount" value="100" min="1" style="width: 100px; margin-bottom: 0;">
+                    
+                    <label style="font-size: 14px; font-weight: 500;">超时(s):</label>
+                    <input type="number" id="timeout" value="15" min="1" style="width: 70px; margin-bottom: 0;">
+                    
+                    <label style="font-size: 14px; font-weight: 500; display: flex; align-items: center; cursor: pointer; user-select: none; margin-left: 10px;">
+                        <input type="checkbox" id="useKeepAlive" checked style="width: auto; margin-right: 6px;"> 长连接
+                    </label>
+
+                    <label style="font-size: 14px; font-weight: 500; display: flex; align-items: center; cursor: pointer; user-select: none; margin-left: 10px; color: #c2410c;" title="开启后明细中可见具体响应内容，但会降低极限压测性能">
+                        <input type="checkbox" id="saveRespBody" style="width: auto; margin-right: 6px;"> 记录响应体
+                    </label>
+
+                    <div style="flex-grow: 1; display: flex; justify-content: flex-end; gap: 10px;">
+                        <button class="btn btn-danger" id="stopBtn" onclick="stopStress()" style="display: none;">⏹ 停止压测</button>
+                        <button class="btn btn-success" id="startBtn" onclick="startStress()">▶ 开始压测</button>
+                    </div>
+                </div>
+                
+                <div id="resultStat">
+                    <div class="stat-card" style="border-left: 4px solid #0ea5e9;"><div class="stat-val" id="statQps" style="color: #0ea5e9;">0.00</div><div style="color: #64748b; font-size:12px; margin-top:5px;">QPS (吞吐量)</div></div>
+                    <div class="stat-card"><div class="stat-val" id="statAvg">0ms</div><div style="color: #64748b; font-size:12px; margin-top:5px;">平均耗时</div></div>
+                    <div class="stat-card"><div class="stat-val" id="statMin">0ms</div><div style="color: #64748b; font-size:12px; margin-top:5px;">最小耗时</div></div>
+                    <div class="stat-card"><div class="stat-val" id="statMax">0ms</div><div style="color: #64748b; font-size:12px; margin-top:5px;">最大耗时</div></div>
+                    <div class="stat-card"><div class="stat-val" id="statSuccess" style="color:#16a34a">0</div><div style="color: #64748b; font-size:12px; margin-top:5px;">成功</div></div>
+                    <div class="stat-card"><div class="stat-val" id="statError" style="color:#dc2626">0</div><div style="color: #64748b; font-size:12px; margin-top:5px;">失败</div></div>
+                </div>
+
+                <div id="responseSection">
+                    <div style="display: flex; gap: 20px;">
+                        <div style="flex: 1; width: 50%;">
+                            <span style="font-size: 13px; font-weight: bold; color: #16a34a;">✅ 成功响应样例</span>
+                            <div class="response-box" id="respSuccess">无</div>
+                        </div>
+                        <div style="flex: 1; width: 50%;">
+                            <span style="font-size: 13px; font-weight: bold; color: #dc2626;">❌ 失败响应样例</span>
+                            <div class="response-box" id="respError">无</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
+                <h3 style="margin: 0;">📝 压测历史</h3>
+                <div>
+                    <button class="btn btn-outline" onclick="clearHistory()" style="padding: 5px 10px; font-size: 12px; color: #dc2626; border-color: #fca5a5; margin-right: 5px;">🗑 全部清空</button>
+                    <button class="btn btn-outline" onclick="loadHistory()" style="padding: 5px 10px; font-size: 12px;">🔄 刷新列表</button>
+                </div>
+            </div>
+            <table>
+                <thead><tr><th>ID</th><th>目标</th><th>并发/循环</th><th>QPS</th><th>响应时间 (最小/平均/最大)</th><th>成功/失败</th><th>时间</th><th style="text-align: right;">操作</th></tr></thead>
+                <tbody id="historyBody"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <div id="detailsModal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3 style="margin:0;">📊 压测响应特征聚合报告 <span id="detailsCount" style="font-size:14px; color:#64748b; font-weight:normal; margin-left:10px;"></span></h3>
+                <div>
+                    <button class="btn btn-success" style="padding: 6px 15px; margin-right: 10px;" onclick="exportCSV()">⬇️ 导出 CSV</button>
+                    <button class="btn btn-outline" style="padding: 6px 15px;" onclick="closeDetailsModal()">关闭</button>
+                </div>
+            </div>
+            <div class="modal-body">
+                <table style="width:100%;">
+                    <thead><tr>
+                        <th style="width: 80px; text-align: center;">状态码</th>
+                        <th style="width: 100px; text-align: center;">出现次数</th>
+                        <th style="width: 180px;">专属耗时 (最小/平均/最大)</th>
+                        <th style="width: 300px;">响应内容 (相同内容合并)</th>
+                        <th>错误归类</th>
+                    </tr></thead>
+                    <tbody id="detailsBody"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let globalHistoryData = [];
+        let currentDetailsData = []; // 用于存放当前弹窗中的明细数据，方便导出 CSV
+
+        document.addEventListener('DOMContentLoaded', () => {
+            loadHistory();
+            initSystemMonitor();
+        });
+
+        function formatLocalTime(timeStr) {
+            if (!timeStr) return '';
+            const match = timeStr.match(/^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}:\d{2})/);
+            if (match) {
+                const d = new Date(`${match[1]}T${match[2]}Z`);
+                if (!isNaN(d.getTime())) {
+                    const mo = String(d.getMonth() + 1).padStart(2, '0');
+                    const da = String(d.getDate()).padStart(2, '0');
+                    const ho = String(d.getHours()).padStart(2, '0');
+                    const mi = String(d.getMinutes()).padStart(2, '0');
+                    return `${mo}-${da} ${ho}:${mi}`;
+                }
+            }
+            return timeStr; 
+        }
+
+        function formatBytes(bytes) {
+            if (bytes === 0) return '0 B';
+            const k = 1024;
+            const sizes = ['B', 'KB', 'MB', 'GB', 'TB'];
+            const i = Math.floor(Math.log(bytes) / Math.log(k));
+            return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
+        }
+
+        // 核心修复1：防隐身护盾，将 HTML 标签转义为普通文本显示
+        function escapeHTML(str) {
+            if (!str) return '';
+            return str.replace(/[&<>'"]/g, 
+                tag => ({
+                    '&': '&amp;',
+                    '<': '&lt;',
+                    '>': '&gt;',
+                    "'": '&#39;',
+                    '"': '&quot;'
+                }[tag] || tag)
+            );
+        }
+
+        function initSystemMonitor() {
+            const evtSource = new EventSource("/api/sysinfo");
+            evtSource.onmessage = function(event) {
+                const data = JSON.parse(event.data);
+                const cpuEl = document.getElementById('sysCpu');
+                cpuEl.innerText = data.cpu.toFixed(1) + '%';
+                cpuEl.style.color = data.cpu > 80 ? '#ef4444' : '#38bdf8';
+                const ramEl = document.getElementById('sysRam');
+                ramEl.innerText = `${data.ram.toFixed(1)}% (${formatBytes(data.ram_used)} / ${formatBytes(data.ram_total)})`;
+                ramEl.style.color = data.ram > 80 ? '#ef4444' : '#38bdf8';
+                document.getElementById('sysDisk').innerText = `R ${formatBytes(data.disk_read)}/s  W ${formatBytes(data.disk_write)}/s`;
+                document.getElementById('sysNet').innerText = `↓${formatBytes(data.net_recv)}/s  ↑${formatBytes(data.net_sent)}/s`;
+            };
+        }
+
+        function switchTab(tabId, el) {
+            document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+            document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+            el.classList.add('active');
+            document.getElementById('tab-' + tabId).classList.add('active');
+        }
+
+        function addKVRow(containerId, key = '', value = '', checked = true) {
+            const container = document.getElementById(containerId);
+            const row = document.createElement('div');
+            row.className = 'kv-row';
+            const chk = checked ? 'checked' : '';
+            row.innerHTML = `
+                <input type="checkbox" class="row-enable" ${chk} title="取消勾选则不发送此参数">
+                <input type="text" placeholder="Key" value="${key}">
+                <input type="text" placeholder="Value" value="${value}">
+                <button class="btn btn-outline" style="padding: 6px 10px; color:#ef4444; border-color:#fca5a5;" onclick="this.parentElement.remove()">🗑</button>
+            `;
+            container.appendChild(row);
+        }
+
+        function collectKV(containerId, format) {
+            let result = format === 'url' ? [] : '';
+            document.getElementById(containerId).querySelectorAll('.kv-row').forEach(row => {
+                const isEnabled = row.querySelector('.row-enable').checked;
+                if (!isEnabled) return; 
+
+                const inputs = row.querySelectorAll('input[type="text"]');
+                const k = inputs[0].value.trim();
+                const v = inputs[1].value.trim();
+                if (k) {
+                    if (format === 'url') result.push(`${encodeURIComponent(k)}=${encodeURIComponent(v)}`);
+                    else result += `${k}: ${v}\n`;
+                }
+            });
+            return format === 'url' ? result.join('&') : result;
+        }
+
+        function applyConfigToEditor(data) {
+            document.getElementById('editMethod').value = data.method;
+            const paramsContainer = document.getElementById('paramsContainer');
+            paramsContainer.innerHTML = '';
+            try {
+                const urlObj = new URL(data.url);
+                document.getElementById('editUrl').value = urlObj.origin + urlObj.pathname;
+                urlObj.searchParams.forEach((value, key) => addKVRow('paramsContainer', key, value));
+            } catch(e) { document.getElementById('editUrl').value = data.url; }
+            if (paramsContainer.children.length === 0) addKVRow('paramsContainer');
+
+            const headersContainer = document.getElementById('headersContainer');
+            headersContainer.innerHTML = '';
+            if (data.headers) {
+                data.headers.split('\n').forEach(line => {
+                    const idx = line.indexOf(':');
+                    if (idx > -1) addKVRow('headersContainer', line.substring(0, idx).trim(), line.substring(idx + 1).trim());
+                });
+            }
+            if (headersContainer.children.length === 0) addKVRow('headersContainer');
+
+            document.getElementById('editBody').value = data.body;
+            
+            if (data.concurrency) document.getElementById('concurrency').value = data.concurrency;
+            if (data.loop_count) document.getElementById('loopCount').value = data.loop_count;
+            if (data.timeout) document.getElementById('timeout').value = data.timeout;
+            if (data.disable_keepalive !== undefined) document.getElementById('useKeepAlive').checked = !data.disable_keepalive;
+            if (data.save_resp_body !== undefined) document.getElementById('saveRespBody').checked = data.save_resp_body;
+
+            document.getElementById('editorPanel').style.display = 'block';
+            document.getElementById('resultStat').style.display = 'none';
+            document.getElementById('responseSection').style.display = 'none';
+            document.getElementById('editorPanel').scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+
+        async function parseCurl() {
+            const rawCurl = document.getElementById('rawCurl').value.trim();
+            if (!rawCurl) return alert("请先粘贴 Curl！");
+            try {
+                const res = await fetch('/api/parse', { method: 'POST', body: JSON.stringify({ curl_command: rawCurl }), headers: { 'Content-Type': 'application/json' }});
+                if (!res.ok) return alert(await res.text());
+                applyConfigToEditor(await res.json());
+            } catch (e) { alert("解析失败"); }
+        }
+
+        function formatTime(seconds) {
+            if (seconds < 1) return (seconds * 1000).toFixed(2) + ' ms';
+            return seconds.toFixed(2) + ' s';
+        }
+
+        let progressTimer = null; 
+
+        async function stopStress() {
+            const stopBtn = document.getElementById('stopBtn');
+            stopBtn.disabled = true;
+            stopBtn.innerText = '⏳ 切断中...';
+            try { await fetch('/api/stop', { method: 'POST' }); } catch(e) {}
+        }
+
+        async function startStress() {
+            const btn = document.getElementById('startBtn');
+            const stopBtn = document.getElementById('stopBtn');
+            
+            btn.disabled = true; 
+            stopBtn.style.display = 'inline-block';
+            stopBtn.disabled = false;
+            stopBtn.innerText = '⏹ 停止压测';
+            
+            document.getElementById('resultStat').style.display = 'none';
+            document.getElementById('responseSection').style.display = 'none';
+
+            let finalUrl = document.getElementById('editUrl').value.trim();
+            const paramStr = collectKV('paramsContainer', 'url');
+            if (paramStr) finalUrl += (finalUrl.includes('?') ? '&' : '?') + paramStr;
+
+            const concurrency = parseInt(document.getElementById('concurrency').value);
+            const loopCount = parseInt(document.getElementById('loopCount').value);
+            const totalExpected = concurrency * loopCount;
+
+            btn.innerText = `⏳ 执行 0 / ${totalExpected}`;
+
+            const payload = {
+                method: document.getElementById('editMethod').value,
+                url: finalUrl,
+                headers: collectKV('headersContainer', 'header'),
+                body: document.getElementById('editBody').value,
+                concurrency: concurrency,
+                loop_count: loopCount,
+                timeout: parseInt(document.getElementById('timeout').value),
+                disable_keepalive: !document.getElementById('useKeepAlive').checked,
+                save_resp_body: document.getElementById('saveRespBody').checked 
+            };
+
+            progressTimer = setInterval(async () => {
+                try {
+                    const pRes = await fetch('/api/progress');
+                    const pData = await pRes.json();
+                    if (pData.total > 0) btn.innerText = `⏳ 执行 ${pData.done} / ${pData.total}`;
+                } catch(e){}
+            }, 300);
+
+            try {
+                const res = await fetch('/api/start', { method: 'POST', body: JSON.stringify(payload), headers: { 'Content-Type': 'application/json' }});
+                const data = await res.json();
+                
+                document.getElementById('statQps').innerText = data.qps.toFixed(2);
+                document.getElementById('statAvg').innerText = formatTime(data.avg_time);
+                document.getElementById('statMin').innerText = formatTime(data.min_time);
+                document.getElementById('statMax').innerText = formatTime(data.max_time);
+                document.getElementById('statSuccess').innerText = data.success_count;
+                document.getElementById('statError').innerText = data.error_count;
+                document.getElementById('resultStat').style.display = 'grid';
+
+                let beautifiedSuccess = data.sample_success || "无";
+                try { beautifiedSuccess = JSON.stringify(JSON.parse(beautifiedSuccess), null, 2); } catch(e){}
+                document.getElementById('respSuccess').innerText = escapeHTML(beautifiedSuccess);
+                document.getElementById('respError').innerText = escapeHTML(data.sample_error || "无");
+                document.getElementById('responseSection').style.display = 'block';
+
+                loadHistory(); 
+            } catch (e) { 
+                alert("压测请求失败"); 
+            } finally { 
+                clearInterval(progressTimer);
+                btn.disabled = false; 
+                btn.innerText = '▶ 开始压测'; 
+                stopBtn.style.display = 'none';
+            }
+        }
+
+        function reEditHistory(index) {
+            try {
+                const row = globalHistoryData[index];
+                if (!row.req_config) return alert("该记录缺少配置数据");
+                const config = JSON.parse(row.req_config);
+                applyConfigToEditor(config);
+            } catch(e) { alert("加载配置失败，数据可能已损坏"); }
+        }
+
+// 🔥 修复后的明细展示逻辑
+        async function viewDetails(historyId) {
+            document.getElementById('detailsModal').style.display = 'block';
+            const tbody = document.getElementById('detailsBody');
+            tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;">⏳ 正在加载聚合报表...</td></tr>';
+            currentDetailsData = []; 
+            
+            // 获取当前这条历史记录的配置，精准判断当时到底有没有勾选“记录响应体”
+            let isSaveBody = false;
+            try {
+                const historyRow = globalHistoryData.find(h => h.id === historyId);
+                if (historyRow && historyRow.req_config) {
+                    isSaveBody = JSON.parse(historyRow.req_config).save_resp_body === true;
+                }
+            } catch(e) {}
+            
+            try {
+                const res = await fetch(`/api/details?id=${historyId}`);
+                const details = await res.json();
+                currentDetailsData = details; 
+                
+                document.getElementById('detailsCount').innerText = `(共归纳为 ${details.length} 种响应特征)`;
+                tbody.innerHTML = '';
+                
+                if(details.length === 0) {
+                    tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;">暂无明细记录，可能是由于强制中断导致未生成统计</td></tr>';
+                    return;
+                }
+
+                details.forEach(row => {
+                    const tr = document.createElement('tr');
+                    const color = (row.status_code >= 200 && row.status_code < 400) ? '#16a34a' : '#dc2626';
+                    
+                    // 🌟 核心修复：精准区分三种状态
+                    let bodyText = "";
+                    if (!isSaveBody) {
+                        bodyText = '<i style="color:#cbd5e1;">(未开启记录)</i>';
+                    } else if (row.status_code === 0) {
+                        bodyText = '<i style="color:#94a3b8;">(网络断开，无报文)</i>';
+                    } else if (!row.resp_body || row.resp_body.trim() === "") {
+                        // 如果开启了记录，但内容是空的，说明防火墙直接切断了响应包！
+                        bodyText = '<i style="color:#f59e0b;">(服务器返回了 0 字节空响应)</i>';
+                    } else {
+                        bodyText = escapeHTML(row.resp_body);
+                    }
+                    
+                    const timeStr = `${formatTime(row.min_time)} / ${formatTime(row.avg_time)} / ${formatTime(row.max_time)}`;
+                    
+                    tr.innerHTML = `
+                        <td style="color: ${color}; font-weight: bold; text-align: center; font-size: 16px;">${row.status_code === 0 ? '异常' : row.status_code}</td>
+                        <td style="font-weight: bold; text-align: center; color: #0ea5e9; font-size: 16px;">${row.count} 次</td>
+                        <td style="font-family: monospace; font-size: 12px; color: #475569; white-space: nowrap;">${timeStr}</td>
+                        <td><div class="resp-preview" title="${row.resp_body ? row.resp_body.replace(/"/g, '&quot;') : ''}">${bodyText}</div></td>
+                        <td style="color: #64748b; font-size:12px;">${row.error_msg || '-'}</td>
+                    `;
+                    tbody.appendChild(tr);
+                });
+            } catch (e) {
+                tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; color:#dc2626;">❌ 加载聚合报表失败</td></tr>';
+            }
+        }
+        // 核心修复2：生成并下载 CSV 表格
+       function exportCSV() {
+            if (!currentDetailsData || currentDetailsData.length === 0) return alert("暂无数据可导出！请先等待表格加载完成。");
+            
+            let csvContent = "\uFEFF"; 
+            csvContent += "状态码,出现次数,最小耗时(秒),平均耗时(秒),最大耗时(秒),响应内容,错误归类\n";
+            
+            currentDetailsData.forEach(row => {
+                const status = row.status_code === 0 ? "网络异常" : row.status_code;
+                const count = row.count;
+                const min = row.min_time.toFixed(4);
+                const avg = row.avg_time.toFixed(4);
+                const max = row.max_time.toFixed(4);
+                
+                let body = "";
+                if (row.status_code === 0) {
+                    body = "(无报文)";
+                } else if (row.resp_body && row.resp_body.trim() !== "") {
+                    body = row.resp_body.replace(/"/g, '""');
+                } else {
+                    body = "(空响应)"; // CSV 里明确标识为零字节
+                }
+                
+                const err = row.error_msg ? row.error_msg.replace(/"/g, '""') : "";
+                
+                csvContent += `"${status}","${count}","${min}","${avg}","${max}","${body}","${err}"\n`;
+            });
+            
+            const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement("a");
+            link.setAttribute("href", url);
+            link.setAttribute("download", `压测特征聚合报告_${new Date().getTime()}.csv`);
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        }
+        function closeDetailsModal() {
+            document.getElementById('detailsModal').style.display = 'none';
+        }
+
+        async function deleteHistory(id) {
+            if(!confirm(`确定要删除 ID ${id} 的压测记录吗？`)) return;
+            try { await fetch(`/api/history/delete?id=${id}`, { method: 'DELETE' }); loadHistory(); } catch(e) { alert("删除失败"); }
+        }
+
+        async function clearHistory() {
+            if(!confirm("⚠️ 确定要清空所有压测历史记录吗？操作不可逆！")) return;
+            try { await fetch('/api/history/clear', { method: 'DELETE' }); loadHistory(); } catch(e) { alert("清空失败"); }
+        }
+
+        async function loadHistory() {
+            try {
+                const res = await fetch('/api/history');
+                globalHistoryData = await res.json(); 
+                
+                const tbody = document.getElementById('historyBody');
+                tbody.innerHTML = '';
+                
+                globalHistoryData.forEach((row, index) => {
+                    const tr = document.createElement('tr');
+                    const minStr = formatTime(row.min_time);
+                    const avgStr = formatTime(row.avg_time);
+                    const maxStr = formatTime(row.max_time);
+                    const localTimeStr = formatLocalTime(row.created_at);
+
+                    // 🛠️ 核心修复：从保存的配置快照 JSON 中精准提取真正的“循环次数”
+                    let realLoopCount = row.loop_count; // 默认兜底
+                    try {
+                        if (row.req_config) {
+                            const config = JSON.parse(row.req_config);
+                            if (config.loop_count) {
+                                realLoopCount = config.loop_count;
+                            }
+                        }
+                    } catch(e) {}
+
+                    tr.innerHTML = `
+                        <td>${row.id}</td>
+                        <td title="${row.curl_cmd}" style="color: #0f172a; font-weight: 500;">${row.curl_cmd.substring(0, 30)}${row.curl_cmd.length>30?'...':''}</td>
+                        <td>${row.concurrency} / ${realLoopCount}</td> 
+                        <td style="color: #0284c7; font-weight: bold;">${row.qps.toFixed(2)}</td>
+                        <td style="font-family: monospace; font-size: 13px; color:#475569; white-space:nowrap;">${minStr} / ${avgStr} / ${maxStr}</td>
+                        <td><span style="color:#16a34a">${row.success_count}</span> / <span style="color:#dc2626">${row.error_count}</span></td>
+                        <td style="color:#64748b;">${localTimeStr}</td>
+                        <td style="text-align: right; white-space: nowrap;">
+                            <a class="action-link detail" onclick="viewDetails(${row.id})">📊 明细</a>
+                            <a class="action-link" onclick="reEditHistory(${index})">📝 编辑</a>
+                            <a class="action-link del" onclick="deleteHistory(${row.id})">✖</a>
+                        </td>
+                    `;
+                    tbody.appendChild(tr);
+                });
+            } catch (e) { console.error(e); }
+        }
+    </script>
+</body>
+</html>
